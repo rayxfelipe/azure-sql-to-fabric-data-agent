@@ -33,6 +33,30 @@ residents, or clinical outcomes.
 | Optional ontology workspace | `ws-e2e-sql-to-fabricagent-iq` |
 | Optional ontology | `CCSF_Community_Health_Demo_Ontology` |
 
+### Explain the medallion flow
+
+Introduce the walkthrough with:
+
+> "Bronze brings source data into Fabric. Silver prepares it consistently.
+> Gold shapes it for business use. The semantic model defines the measures,
+> and the Data Agent makes them accessible through questions."
+
+| Where to show it | Role | What to explain |
+|---|---|---|
+| Step 1: mirrored database | Bronze-like | Source-aligned records replicated from Azure SQL |
+| Step 3: Warehouse `analytics` tables | Silver-like | Detailed facts and dimensions prepared for analysis |
+| Step 3: Warehouse `reporting` tables | Gold | Business-ready data with small appointment/referral groups excluded |
+| Steps 4-5: model and agent | Consumption | Shared measures and questions over gold data |
+
+These labels explain responsibilities in the current flow. They are not names
+of separate lakehouses or workspaces. The two Warehouse schemas share one
+full-refresh pipeline. The mirror is not a historical archive, and silver-like
+preparation does not include comprehensive cleansing or deduplication.
+
+Azure SQL is the source, not bronze. The optional ontology is business context,
+not an additional medallion layer. The core flow is in the main workspace;
+the companion workspace is only for the optional ontology walkthrough.
+
 ## 1. See how the source data arrives in Fabric
 
 1. Open the main workspace and select **CommunityHealthOLTP_Mirror**.
@@ -52,6 +76,7 @@ residents, or clinical outcomes.
 
 **Explain:** Azure SQL holds the operational records. Mirroring makes a copy
 available in Fabric for analytics. Replication is near-real-time, not instantaneous.
+This is the demo's bronze-like role.
 
 ## 2. Run the analytics pipeline
 
@@ -60,7 +85,8 @@ available in Fabric for analytics. Replication is near-real-time, not instantane
 3. Select **Run** and wait for the run to complete.
 4. Open the run details and confirm that the activity completed successfully.
 
-**Explain:** This pipeline prepares reporting tables in the Warehouse. It groups
+**Explain:** One pipeline performs both preparation steps: it loads the detailed
+`analytics` tables (silver-like), then builds `reporting` tables (gold). It groups
 appointments and referrals for analysis and excludes groups smaller than 11 records.
 
 If replication or the pipeline is not ready, wait before continuing. Do not compare
@@ -69,11 +95,16 @@ answers from different data snapshots.
 ## 3. Check the reporting data in the Warehouse
 
 1. Open **CommunityHealthAnalyticsWH**.
-2. Expand the **reporting** schema. Locate the appointment, referral, and capacity
-   tables.
+2. Expand **analytics** and locate **FactAppointment**, **DimProgram**, and
+   **DimFacility**. These are the silver-like preparation tables. Then expand
+   **reporting** and locate the appointment, referral, and capacity tables:
+   this is the gold reporting data.
 3. Create a SQL query and run:
 
    ```sql
+   SELECT COUNT_BIG(*) AS PreparedAppointments
+   FROM analytics.FactAppointment;
+
    SELECT
        SUM(AppointmentCount) AS ReportedAppointments,
        ROUND(SUM(WaitDaysTotal) * 1.0 /
@@ -87,12 +118,15 @@ answers from different data snapshots.
    FROM reporting.ReferralPerformance;
    ```
 
-4. Confirm **70,944 reported appointments**, **18.97 average wait days**,
-   **12,000 referrals**, and **50% referral completion**.
+4. Confirm **90,000 prepared appointments** in the detailed table, then
+   **70,944 reported appointments**, **18.97 average wait days**,
+   **12,000 referrals**, and **50% referral completion** in the reporting results.
 
 **Why are there fewer reported appointments than source appointments?**
 The reporting layer excludes small groups. The 70,944 total is therefore not the
 full 90,000 source appointments, and neither count represents unique people.
+This shows the distinction between detailed preparation and business-ready reporting,
+not a replication gap.
 
 Average wait is total wait days divided by reported appointments. This gives
 each appointment equal weight.
@@ -109,7 +143,8 @@ each appointment equal weight.
    results from step 3.
 
 **Explain:** The semantic model gives shared definitions to business measures.
-The Data Agent uses this model when answering questions.
+The Data Agent uses this model when answering questions. Both consume gold data;
+neither is a separate medallion storage layer.
 
 ## 5. Ask the Data Agent
 
@@ -174,8 +209,9 @@ data records and does not by itself prove graph-query execution.
 Summarize the journey:
 
 - Azure SQL provides the operational records.
-- Mirroring brings them into Fabric.
-- The Warehouse prepares aggregate reporting data.
+- Mirroring brings them into Fabric in a bronze-like role.
+- The Warehouse prepares detailed analytical tables (silver-like) and
+  business-ready reporting tables (gold).
 - The semantic model defines shared measures.
 - The Data Agent makes those measures accessible through questions.
 

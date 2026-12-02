@@ -41,6 +41,39 @@ For the walkthrough, use the [step-by-step demo guide](presenter-runbook.md).
 The local FastAPI application is a separate, in-memory sample. It does not write
 to Azure SQL or supply data to this deployed path.
 
+## Medallion mapping
+
+Medallion architecture separates source-aligned data, prepared data, and
+business-ready data. This deployment maps those responsibilities to the existing
+SQL-first flow:
+
+| Role | Location | Processing |
+|---|---|---|
+| Source | Azure SQL `health` tables | Synthetic operational records |
+| Bronze-like | `CommunityHealthOLTP_Mirror` | Replicate source state into OneLake |
+| Silver-like | Warehouse `analytics` schema | Load typed facts and dimensions; convert appointment timestamps to dates |
+| Gold | Warehouse `reporting` schema | Group appointments/referrals, exclude groups below 11 records, and prepare facility/program and capacity reporting |
+| Consumption | Direct Lake semantic model and published Data Agent | Calculate shared measures and answer questions over gold data |
+
+The [refresh SQL](../fabric/warehouse/003_refresh_analytics.sql) loads the
+`analytics` tables first, then materializes `reporting` tables in the same
+transaction. The [reporting views](../fabric/warehouse/002_privacy_views.sql)
+define the appointment/referral grouping and small-group filtering.
+
+This is **medallion alignment, not a separately deployed three-layer lakehouse
+architecture**. Both Warehouse schemas share one full-refresh pipeline. The
+mirror represents source state rather than an immutable history of every change.
+Silver-like preparation is limited; comprehensive cleansing, deduplication, and
+rejected-record quarantine are outside the sample.
+
+All three data responsibilities are in the main workspace. The companion
+workspace supplies optional ontology context over gold data, not a separate
+bronze, silver, or gold layer. Schema separation alone does not establish access
+isolation; permissions require separate testing.
+
+For the broader pattern, see
+[Microsoft's Fabric medallion guidance](https://learn.microsoft.com/en-us/fabric/onelake/onelake-medallion-lakehouse-architecture).
+
 ## Reporting tables
 
 The Warehouse's `reporting` schema contains five tables:

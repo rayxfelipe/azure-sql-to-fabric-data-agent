@@ -39,6 +39,31 @@ summaries, and capacity snapshots. The current demo covers its structure and
 source mappings; live graph queries and an ontology-connected second agent are
 not currently available in this deployment.
 
+## Medallion architecture alignment
+
+The demo illustrates **bronze, silver, and gold responsibilities** in a compact,
+SQL-first flow:
+
+| Role | Demo component | Purpose |
+|---|---|---|
+| Source | Azure SQL | Operational records |
+| Bronze-like | Mirrored database in OneLake | Source-aligned replicated data |
+| Silver-like | Warehouse `analytics` tables | Typed facts and dimensions for analytical preparation |
+| Gold | Warehouse `reporting` tables | Business-ready summaries, small-group filtering, and capacity data |
+| Consumption | Semantic model and Data Agent | Shared measures and natural-language answers |
+
+These are logical responsibilities, not three separately deployed medallion
+lakehouses. Silver-like preparation and gold reporting share one Warehouse and
+one full-refresh pipeline. The mirror is not an immutable change archive, and
+the demo does not include comprehensive cleansing or deduplication.
+
+The optional ontology describes business context over the reporting data; it is
+not another medallion layer. The main and companion workspaces are not layer
+boundaries.
+
+See the [deployment mapping](docs/deployment-summary.md#medallion-mapping) and
+[walkthrough talking points](docs/presenter-runbook.md#explain-the-medallion-flow).
+
 ## Sample dataset
 
 | Record type | Count |
