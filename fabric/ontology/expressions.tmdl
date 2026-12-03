@@ -1,6 +1,6 @@
 expression DatabaseQuery =
 		let
-		    Source = Sql.Database("{{WAREHOUSE_SQL_ENDPOINT}}", "CommunityHealthAnalyticsWH")
+		    Source = AzureStorage.DataLake("https://onelake.dfs.fabric.microsoft.com/{{WAREHOUSE_WORKSPACE_ID}}/{{WAREHOUSE_ID}}", [HierarchicalNavigation = true])
 		in
 		    Source
 	lineageTag: 523cce60-237e-4fd1-a414-d3d808a52976

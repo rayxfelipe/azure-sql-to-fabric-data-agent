@@ -3,21 +3,31 @@ param(
     [string]$TenantId = 'aa56606c-b0ba-43a8-9c11-eb0144a67efb',
     [string]$WorkspaceName = 'ws-e2e-sql-to-fabricagent',
     [string]$WarehouseSqlEndpoint,
+    [string]$WarehouseWorkspaceId,
+    [string]$WarehouseId,
     [switch]$UpdateExisting
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Fabric-Helpers.ps1')
 $sessionDirectory = Join-Path $PSScriptRoot '..\.copilot-azure\sessions\3af2326f-c8f1-4018-b73a-1542e5e709c0'
-if (-not $WarehouseSqlEndpoint) {
+if (-not $WarehouseSqlEndpoint -or -not $WarehouseWorkspaceId -or -not $WarehouseId) {
     $statePath = Join-Path $sessionDirectory 'fabric-deployment.json'
     if (-not (Test-Path -LiteralPath $statePath)) {
-        throw 'Pass -WarehouseSqlEndpoint or deploy the Fabric baseline first.'
+        throw 'Pass -WarehouseSqlEndpoint, -WarehouseWorkspaceId, and -WarehouseId, or deploy the Fabric baseline first.'
     }
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-    $WarehouseSqlEndpoint = $state.warehouseSqlEndpoint
+    if (-not $WarehouseSqlEndpoint) { $WarehouseSqlEndpoint = $state.warehouseSqlEndpoint }
+    if (-not $WarehouseWorkspaceId) { $WarehouseWorkspaceId = $state.workspaceId }
+    if (-not $WarehouseId) { $WarehouseId = $state.warehouseId }
 }
 if ([string]::IsNullOrWhiteSpace($WarehouseSqlEndpoint)) { throw 'The Warehouse SQL endpoint is missing.' }
+foreach ($identifier in @($WarehouseWorkspaceId, $WarehouseId)) {
+    $parsedId = [guid]::Empty
+    if (-not [guid]::TryParse($identifier, [ref]$parsedId) -or $parsedId -eq [guid]::Empty) {
+        throw 'The source Warehouse workspace ID and item ID must be nonempty GUIDs.'
+    }
+}
 Connect-Fabric -TenantId $TenantId
 $workspace = Get-FabricCollection -Path 'workspaces' |
     Where-Object displayName -eq $WorkspaceName | Select-Object -First 1
@@ -33,7 +43,10 @@ $prior = Get-WorkspaceItem -WorkspaceId $workspace.id -Collection 'ontologies' -
 $item = New-DefinitionItem -WorkspaceId $workspace.id -Collection 'ontologies' `
     -DisplayName 'CCSF_Community_Health_Demo_Ontology' `
     -Description 'Five governed entities bound to the reporting schema, with no person-level source.' `
-    -Parts @(Get-DefinitionParts -Root $root -Replacements @{ '{{WAREHOUSE_SQL_ENDPOINT}}' = $WarehouseSqlEndpoint }) `
+    -Parts @(Get-DefinitionParts -Root $root -Replacements @{
+        '{{WAREHOUSE_WORKSPACE_ID}}' = $WarehouseWorkspaceId
+        '{{WAREHOUSE_ID}}' = $WarehouseId
+    }) `
     -PreserveExisting:(-not $UpdateExisting)
 $definition = Invoke-Fabric -Method POST -Path "workspaces/$($workspace.id)/ontologies/$($item.id)/getDefinition"
 if (-not $definition.definition.parts) { throw 'Ontology creation returned no readable definition.' }

@@ -199,7 +199,11 @@ $pipeline = New-DefinitionItem -WorkspaceId $workspaceId -Collection 'dataPipeli
     -Parts @((ConvertTo-InlinePart -Path 'pipeline-content.json' -Content ($pipelineDefinition | ConvertTo-Json -Depth 100)))
 $pipelineJob = Start-FabricPipeline -WorkspaceId $workspaceId -PipelineId $pipeline.id
 
-$replacements = @{ '{{WAREHOUSE_SQL_ENDPOINT}}' = $warehouseEndpoint }
+$replacements = @{
+    '{{WAREHOUSE_SQL_ENDPOINT}}' = $warehouseEndpoint
+    '{{WAREHOUSE_WORKSPACE_ID}}' = $workspaceId
+    '{{WAREHOUSE_ID}}' = $warehouse.id
+}
 $semanticRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\fabric\semantic-model')).Path
 $semanticModel = New-DefinitionItem -WorkspaceId $workspaceId -Collection 'semanticModels' `
     -DisplayName 'Community Health Access Model' -Description 'Direct Lake over physical, privacy-filtered reporting tables.' `

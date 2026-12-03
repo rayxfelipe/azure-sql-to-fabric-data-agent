@@ -15,7 +15,8 @@ are used.
 - Prepare aggregate reporting tables in a Fabric Warehouse.
 - Define shared business measures in a Direct Lake semantic model.
 - Ask a Fabric Data Agent questions about service access and capacity.
-- Explore an optional ontology that describes the business concepts and relationships.
+- Compare matched agents with and without optional ontology context for business
+  terminology and relationships.
 
 Example questions:
 
@@ -35,9 +36,13 @@ Example questions:
 5. **A Data Agent** uses that model to answer questions in natural language.
 
 The optional ontology describes facilities, programs, access summaries, referral
-summaries, and capacity snapshots. The current demo covers its structure and
-source mappings; live graph queries and an ontology-connected second agent are
-not currently available in this deployment.
+summaries, and capacity snapshots. A published ontology-connected agent and a
+matched Warehouse-only baseline demonstrate how curated definitions can improve
+domain-term answerability. Both use the same reporting tables, instructions, and
+preview runtime. Numerical control questions returned the same correct results;
+ontology context does not guarantee better answers to every question. Follow the
+[optional comparison](docs/presenter-runbook.md#6-optional-explore-and-use-the-business-ontology).
+Live graph traversal is not a validated part of this demo.
 
 ## Medallion architecture alignment
 

@@ -3,7 +3,7 @@
 Follow a set of synthetic community-health records from Azure SQL to analytical
 answers in Microsoft Fabric.
 
-**Allow 25-30 minutes**, plus five minutes for the optional ontology walkthrough.
+**Allow 25-30 minutes**, plus 5-10 minutes for the optional ontology comparison.
 All records are synthetic. Results are not findings about actual services,
 residents, or clinical outcomes.
 
@@ -32,6 +32,8 @@ residents, or clinical outcomes.
 | Published Data Agent | `SFDPH Community Health Analyst` |
 | Optional ontology workspace | `ws-e2e-sql-to-fabricagent-iq` |
 | Optional ontology | `CCSF_Community_Health_Demo_Ontology` |
+| Optional published baseline, main workspace | `SFDPH Community Health Analyst - Warehouse Baseline` |
+| Optional published ontology agent, main workspace | `SFDPH Community Health Analyst - Ontology` |
 
 ### Explain the medallion flow
 
@@ -176,11 +178,13 @@ omitted. A refusal is agent behavior, not proof of enforced access permissions.
 The [question bank](../fabric/data-agent/evaluation_questions.json) includes
 additional SQL and DAX queries for checking the answers.
 
-## 6. Optional: explore the business ontology
+## 6. Optional: explore and use the business ontology
 
-This section shows the business structure and its source mappings. **Live graph
-queries and an ontology-connected second agent are not currently available in
-this deployment.** Use the published agent from step 5 for live questions.
+Use this extension to show how explicit business definitions **can** help an
+agent answer domain-specific questions. The core agent from step 5 does not
+require an ontology.
+
+### Explore the definitions
 
 1. Switch to **ws-e2e-sql-to-fabricagent-iq**.
 2. Open **CCSF_Community_Health_Demo_Ontology**.
@@ -199,10 +203,60 @@ this deployment.** Use the published agent from step 5 for live questions.
    a Facility.
 5. Inspect an entity's properties and source mappings. For example, Facility uses
    the **reporting.Facilities** table and the **FacilityId** key.
+6. Inspect **Program**. Its synonyms include **Service Program** and
+   **Service Line**. This explicit definition is what the comparison will use.
 
 **Explain:** An ontology makes business concepts and relationships explicit.
-The structure on screen describes those concepts; it is not a display of individual
-data records and does not by itself prove graph-query execution.
+The source mappings point to the five Warehouse reporting tables through an
+item-addressed OneLake binding. There is no separate copy of the reporting data.
+
+### Compare the two published agents
+
+1. Return to **ws-e2e-sql-to-fabricagent**.
+2. Open **SFDPH Community Health Analyst - Warehouse Baseline** and start a new
+   conversation. Ask:
+
+   > In this dataset, what does 'Service Line' mean? Explain how it connects appointment-access summaries to service sites. Do not infer definitions that are not supplied.
+
+3. Expect the baseline to explain that **Service Line is not defined** in the
+   supplied reporting tables. It may describe available fields or direct facility
+   links, but it should not invent a definition. This is appropriate abstention.
+4. Open **SFDPH Community Health Analyst - Ontology**, start a new conversation,
+   and ask the **identical question**.
+5. Expect **Service Line = Program**, with the supplied relationship chain:
+
+   **AccessSummary.ProgramId -> Program.ProgramId -> Program.FacilityId -> Facility.FacilityId**
+
+   The answer should explain that a Program is a synthetic service program hosted
+   by a Facility. It should not invent clinical distinctions between service lines.
+6. Start a fresh conversation in each agent and ask the same numerical control:
+
+   > How many facility capacity snapshots exceeded 85% utilization in September 2026? Is that also the number of distinct service sites? Give both counts, explaining the grain.
+
+7. Expect **11 snapshots across 3 distinct sites** from **both** agents. A site
+   can contribute multiple facility-day snapshots. Additional draft checks gave
+   the same **18.97-day** weighted wait, **19.84%** no-show rate, and **50%**
+   referral completion in both agents.
+
+Both comparison agents use the same five reporting tables, aggregate-only
+instructions, and preview runtime; only one has ontology context. Do not use the
+original semantic-model agent as the controlled baseline: that would also change
+the source and DAX/SQL query path.
+
+**Explain:** "The ontology supplies the definition of Service Line and its
+relationships. That lets this agent answer a business-language question the
+baseline appropriately leaves undefined. Both already answer the numerical
+control correctly."
+
+Answer wording can vary. This small comparison shows improved **domain grounding
+and answerability**, not a general accuracy score or a guarantee that every
+question improves. Curated definitions can also be supplied through other
+governed metadata; the demonstrated benefit is the context supplied here.
+
+The terminology answer uses ontology context, and numerical questions execute
+against the mounted Warehouse source. This does **not** demonstrate materialized
+graph traversal, which is not validated in this demo. Restricted-user permission
+testing is also separate.
 
 ## 7. Wrap up
 
@@ -214,6 +268,8 @@ Summarize the journey:
   business-ready reporting tables (gold).
 - The semantic model defines shared measures.
 - The Data Agent makes those measures accessible through questions.
+- Optionally, ontology context makes domain terms and relationships explicit for
+  a separate Warehouse-backed agent.
 
 Keep the scope clear: the sample does not provide population-adjusted rates,
 travel distances, clinical outcomes, or causal explanations. Restricted-user

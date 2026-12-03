@@ -15,6 +15,40 @@ foreach ($uri in @('https://evil.example/operation', 'https://api.fabric.microso
     Assert-True $rejected "An untrusted Fabric endpoint was accepted: $uri"
 }
 
+$ontologyRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\fabric\ontology')).Path
+foreach ($deploymentScript in @('Deploy-Fabric.ps1', 'Deploy-Ontology.ps1')) {
+    & {
+        param($ScriptPath, $OntologyRoot)
+        $root = $OntologyRoot
+        $warehouseEndpoint = 'example.datawarehouse.fabric.microsoft.com'
+        $workspaceId = $WarehouseWorkspaceId = '11111111-1111-1111-1111-111111111111'
+        $WarehouseId = '22222222-2222-2222-2222-222222222222'
+        $warehouse = @{ id = $WarehouseId }
+        $ast = [Management.Automation.Language.Parser]::ParseFile($ScriptPath, [ref]$null, [ref]$null)
+        if ($ScriptPath.EndsWith('Deploy-Fabric.ps1')) {
+            $assignment = $ast.Find({
+                param($Node)
+                $Node -is [Management.Automation.Language.AssignmentStatementAst] -and
+                    $Node.Left.Extent.Text -eq '$replacements'
+            }, $true)
+            . ([scriptblock]::Create($assignment.Extent.Text))
+            $parts = @(Get-DefinitionParts -Root $root -Replacements $replacements)
+        }
+        else {
+            $command = $ast.Find({
+                param($Node)
+                $Node -is [Management.Automation.Language.CommandAst] -and
+                    $Node.GetCommandName() -eq 'Get-DefinitionParts'
+            }, $true)
+            $parts = @(& ([scriptblock]::Create($command.Extent.Text)))
+        }
+        $expression = $parts | Where-Object path -eq 'expressions.tmdl'
+        $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($expression.payload))
+        Assert-True ($text.Contains("https://onelake.dfs.fabric.microsoft.com/$WarehouseWorkspaceId/$WarehouseId")) 'Ontology binding lost its source workspace or Warehouse item identity.'
+        Assert-True (-not $text.Contains('Sql.Database')) 'Ontology source regressed to a SQL expression without recoverable Fabric item identity.'
+    } (Join-Path $PSScriptRoot "..\scripts\$deploymentScript") $ontologyRoot
+}
+
 $script:FabricHttpClient = [pscustomobject]@{}
 $script:FabricHttpClient | Add-Member -MemberType ScriptMethod -Name SendAsync -Value {
     param($Request)
@@ -183,7 +217,10 @@ catch { $failed = $_.Exception.Message -like 'Semantic-model refresh did not ret
 Assert-True $failed 'A refresh Location for a different model was accepted.'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\fabric\ontology')).Path
-$parts = @(Get-DefinitionParts -Root $root -Replacements @{ '{{WAREHOUSE_SQL_ENDPOINT}}' = 'demo.datawarehouse.fabric.microsoft.com' })
+$parts = @(Get-DefinitionParts -Root $root -Replacements @{
+    '{{WAREHOUSE_WORKSPACE_ID}}' = $workspaceId
+    '{{WAREHOUSE_ID}}' = $agentId
+})
 Assert-True ('.platform' -in $parts.path -and 'model.tmdl' -in $parts.path) 'The definition is missing required parts.'
 foreach ($part in $parts) {
     $content = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part.payload))
@@ -256,4 +293,4 @@ try {
 }
 finally { $script:McpCancellation.Dispose() }
 
-Write-Host 'PASS: 29 Fabric helper regression checks (no network calls).'
+Write-Host 'PASS: 30 Fabric helper regression categories (no network calls).'
